@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bijak Ria: Jutawan KSSR</title>
+    <!-- Tailwind CSS untuk Reka Bentuk Premium & Responsif -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Firebase Libraries -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap');
+        body { font-family: 'Quicksand', sans-serif; background: #f0f7ff; }
+        .font-game { font-family: 'Fredoka One', cursive; }
+        /* Grid Papan Monopoly KSSR (12 Tapak Pusingan) */
+        .board-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 6px;
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1;
+        }
+    </style>
+</head>
+<body class="p-2 sm:p-6 text-slate-800 flex flex-col items-center justify-center min-h-screen select-none">
+
+    <!-- 1. LOBBY / FRONT PAGE -->
+    <div id="lobbyScreen" class="w-full max-w-md bg-white rounded-3xl shadow-xl p-6 border-4 border-amber-400 text-center">
+        <h1 class="font-game text-4xl text-amber-500 tracking-wide mb-2 drop-shadow-sm">BIJAK RIA</h1>
+        <p class="text-xs text-slate-400 font-bold tracking-widest uppercase mb-6">Jutawan Papan KSSR Darjah 1-6</p>
+        
+        <div class="space-y-4">
+            <div>
+                <label class="block text-left text-sm font-bold text-slate-500 mb-1">Nama Pemain</label>
+                <input type="text" id="playerNameInput" placeholder="Masukkan nama kamu" class="w-full border-2 border-slate-200 rounded-2xl px-4 py-3 focus:outline-none focus:border-amber-400 font-bold text-center">
+            </div>
+            <div>
+                <label class="block text-left text-sm font-bold text-slate-500 mb-1">Kod Bilik Permainan</label>
+                <input type="text" id="roomCodeInput" placeholder="Contoh: KSSR77" class="w-full border-2 border-slate-200 rounded-2xl px-4 py-3 focus:outline-none focus:border-amber-400 font-bold uppercase text-center text-amber-600">
+            </div>
+            <button onclick="joinRoom()" class="w-full bg-amber-400 hover:bg-amber-500 text-white font-game text-xl py-4 rounded-2xl shadow-md transition-transform transform active:scale-95 cursor-pointer">
+                MASUK PERMAINAN
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. GAME SCREEN (Tersembunyi pada permulaan) -->
+    <div id="gameScreen" class="hidden w-full max-w-5xl flex flex-col lg:flex-row gap-6 items-stretch justify-center">
+        
+        <!-- Bahagian Kiri: Status & Papan Permainan -->
+        <div class="flex-1 bg-white rounded-3xl shadow-xl p-4 sm:p-6 flex flex-col items-center justify-between border-2 border-slate-100">
+            <div class="w-full flex justify-between items-center mb-4 border-b pb-3 border-slate-100">
+                <div>
+                    <span class="text-xs font-bold text-slate-400 uppercase">Kod Bilik</span>
+                    <h2 id="displayRoomCode" class="font-game text-xl text-amber-500">----</h2>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs font-bold text-slate-400 uppercase">Giliran Siapa</span>
+                    <h2 id="displayTurn" class="font-game text-xl text-blue-500">Menunggu...</h2>
+                </div>
+            </div>
+
+            <!-- Visual Papan Ganjaran -->
+            <div class="board-grid my-4" id="boardContainer">
+                <!-- Dijana secara dinamik oleh JavaScript -->
+            </div>
+
+            <!-- Kontrol Dadu -->
+            <div class="w-full flex items-center justify-between mt-4 bg-slate-50 p-4 rounded-2xl">
+                <div class="flex items-center gap-4">
+                    <div id="diceDisplay" class="w-14 h-14 bg-amber-400 rounded-2xl flex items-center justify-center font-game text-3xl text-white shadow-inner">-</div>
+                    <p id="gameLog" class="text-sm font-semibold text-slate-500">Baling dadu untuk bergerak!</p>
+                </div>
+                <button id="rollBtn" onclick="rollDice()" class="bg-blue-500 hover:bg-blue-600 text-white font-game px-6 py-4 rounded-xl shadow-md disabled:opacity-40 cursor-pointer" disabled>
+                    BALING
+                </button>
+            </div>
+        </div>
+
+        <!-- Bahagian Kanan: Kedudukan Pemain & Soalan KSSR -->
+        <div class="w-full lg:w-80 bg-slate-900 text-white rounded-3xl shadow-xl p-6 flex flex-col justify-between">
+            <div>
+                <h3 class="font-game text-lg text-slate-300 mb-4 border-b border-slate-800 pb-2">SENARAI JUTAWAN</h3>
+                <div id="leaderboard" class="space-y-3">
+                    <!-- Senarai skor pemain dijana di sini -->
+                </div>
+            </div>
+
+            <!-- Kad Soalan Interaktif -->
+            <div id="questionModal" class="hidden mt-6 bg-white text-slate-800 p-4 rounded-2xl shadow-lg border-2 border-amber-300">
+                <span id="qSubject" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md mb-2 bg-amber-100 text-amber-700">SUBJEK</span>
+                <p id="qText" class="text-sm font-bold text-slate-700 mb-3">Soalan KSSR di sini...</p>
+                <div id="qOptions" class="grid grid-cols-1 gap-2">
+                    <!-- Butang jawapan objektif -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT: LOGIK PERMAINAN & FB SYNC -->
+    <script>
+        // === 1. CONFIG FIREBASE (Sila masukkan info Firebase anda di sini) ===
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+            projectId: "YOUR_PROJECT",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+        
+        // Pilihan sandaran sekiranya config tidak diisi untuk elak aplikasi terus crash pada antaramuka awal
+        if(firebaseConfig.apiKey !== "YOUR_API_KEY") {
+            firebase.initializeApp(firebaseConfig);
+        }
+
+        const db = typeof firebase !== 'undefined' && firebase.apps.length ? firebase.database() : null;
+
+        // === 2. DATASET SOALAN KSSR (Darjah 1 - 6: Matematik, BM, BI) ===
+        const questionBank = [
+            { subject: "MATEMATIK (D1)", q: "Cari hasil tambah: 5 + 4 =", options: ["7", "8", "9", "10"], ans: 2 },
+            { subject: "BAHASA MELAYU (D2)", q: "Pilih kata nama khas yang betul.", options: ["Kucing", "Sang Kancil", "Kereta", "Sekolah"], ans: 1 },
+            { subject: "ENGLISH (D3)", q: "Choose the correct past tense of 'RUN'.", options: ["Runned", "Running", "Ran", "Runs"], ans: 2 },
+            { subject: "MATEMATIK (D4)", q: "Apakah nilai tempat bagi nombor 5 dalam 25,670?", options: ["Ratus", "Ribu", "Puluh ribu", "Sa"], ans: 1 },
+            { subject: "BAHASA MELAYU (D5)", q: "Apakah simpulan bahasa bagi orang yang suka membaca?", options: ["Ulat buku", "Kaki ayam", "Anak emas", "Kera sumbang"], ans: 0 },
+            { subject: "ENGLISH (D6)", q: "Identify the antonym for the word 'GENEROUS'.", options: ["Kind", "Stingy", "Helpful", "Happy"], ans: 1 },
+            { subject: "MATEMATIK (D3)", q: "Pilih pecahan yang terkecil.", options: ["1/2", "1/4", "1/8", "1/3"], ans: 2 },
+            { subject: "BAHASA MELAYU (D4)", q: "Lengkapkan: Pak Abu menggunakan se______ jala untuk menangkap ikan.", options: ["bilah", "utas", "rawai", "rawang"], ans: 2 }
+        ];
+
+        //susunan tapak kedudukan visual perimeter ala Monopoly (12 Petak)
+        const boardTiles = [
+            { name: "MULA", type: "start", color: "bg-emerald-500 text-white" },
+            { name: "Math T1", type: "property", color: "bg-blue-400 text-white" },
+            { name: "BM T2", type: "property", color: "bg-red-400 text-white" },
+            { name: "BI T3", type: "property", color: "bg-purple-400 text-white" },
+            { name: "TAPAK REHAT", type: "rest", color: "bg-slate-300 text-slate-700" },
+            { name: "Math T4", type: "property", color: "bg-blue-500 text-white" },
+            { name: "BM T5", type: "property", color: "bg-red-500 text-white" },
+            { name: "BI T6", type: "property", color: "bg-purple-500 text-white" },
+            { name: "DANA RIA", type: "bonus", color: "bg-yellow-400 text-slate-800" },
+            { name: "Math Pecahan", type: "property", color: "bg-blue-600 text-white" },
+            { name: "BM Tatabahasa", type: "property", color: "bg-red-600 text-white" },
+            { name: "BI Vocabulary", type: "property", color: "bg-purple-600 text-white" }
+        ];
+
+        // Indeks susunan kedudukan koordinat Grid CSS untuk layout perimeter 4x4
+        const gridMapping = [0, 1, 2, 3, 7, 11, 10, 9, 8, 4]; 
+        // Susunan visual penuh perimeter mengikut indeks boardTiles
+        const visualOrder = [0, 1, 2, 3, 11, -1, -1, 4, 10, -1, -1, 5, 9, 8, 7, 6];
+
+        let roomId = "";
+        let myPlayerId = "";
+        let localState = {};
+
+        // === 3. LOGIK PENYEDIAAN VISUAL PAPAN ===
+        function renderStaticBoard() {
+            const container = document.getElementById('boardContainer');
+            container.innerHTML = '';
+            
+            visualOrder.forEach((tileIdx) => {
+                const tileDiv = document.createElement('div');
+                if (tileIdx === -1) {
+                    // Petak kosong di tengah-tengah papan monopoli
+                    tileDiv.className = "bg-slate-100 rounded-xl flex items-center justify-center text-[10px] text-slate-300 font-game";
+                    tileDiv.innerText = "KSSR";
+                } else {
+                    const tile = boardTiles[tileIdx];
+                    tileDiv.className = `${tile.color} p-2 rounded-xl flex flex-col justify-between items-center text-center relative shadow-sm border border-black/5`;
+                    tileDiv.innerHTML = `
+                        <span class="text-[9px] font-game tracking-tight block leading-tight">${tile.name}</span>
+                        <div id="p-container-${tileIdx}" class="flex flex-wrap gap-1 justify-center items-center mt-1 w-full min-h-[16px]"></div>
+                    `;
+                }
+                container.appendChild(tileDiv);
+            });
+        }
+
+        // === 4. SISTEM MULTIPLAYER (MASUK BILIK & SYNC) ===
+        function joinRoom() {
+            const name = document.getElementById('playerNameInput').value.trim();
+            const room = document.getElementById('roomCodeInput').value.trim().toUpperCase();
+
+            if (!name || !room) {
+                alert("Sila isi nama dan kod bilik!");
+                return;
+            }
+            if (!db) {
+                alert("Firebase belum dikonfigurasi dengan betul. Sila masukkan config Firebase anda di dalam kod.");
+                return;
+            }
+
+            roomId = room;
+            myPlayerId = name + "_" + Math.floor(Math.random() * 1000);
+
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('displayRoomCode').innerText = roomId;
+
+            renderStaticBoard();
+
+            // Dapatkan rujukan database bilik permainan
+            const roomRef = db.ref('rooms/' + roomId);
+
+            roomRef.once('value', snapshot => {
+                if (!snapshot.exists()) {
+                    // Pemain pertama yang bina bilik permainan baru
+                    roomRef.set({
+                        turnIndex: 0,
+                        currentRoll: 0,
+                        log: "Permainan baru bermula!",
+                        playersOrder: [myPlayerId],
+                        players: {
+                            [myPlayerId]: { name: name, position: 0, cash: 1500 }
+                        }
+                    });
+                } else {
+                    // Bilik sedia ada, masukkan maklumat peranti baru (Maksimum 4 Orang)
+                    const data = snapshot.val();
+                    const currentOrder = data.playersOrder || [];
+                    if (currentOrder.length >= 4) {
+                        alert("Bilik penuh! Had maksimum permainan ialah 4 orang kanak-kanak.");
+                        window.location.reload();
+                        return;
+                    }
+                    if (!currentOrder.includes(myPlayerId)) {
+                        currentOrder.push(myPlayerId);
+                    }
+                    roomRef.child('playersOrder').set(currentOrder);
+                    roomRef.child('players/' + myPlayerId).set({ name: name, position: 0, cash: 1500 });
+                }
+            });
+
+            // Mendengar (Listen) setiap perubahan aksi dari peranti lain secara automatik
+            roomRef.on('value', snapshot => {
+                if (snapshot.exists()) {
+                    localState = snapshot.val();
+                    updateGameUI();
+                }
+            });
+        }
+
+        // === 5. KEMAS KINI ANTARAMUKA (UI REFRESH) ===
+        function updateGameUI() {
+            // Bersihkan semua kedudukan token pemain pada tapak papan
+            boardTiles.forEach((_, idx) => {
+                const pCont = document.getElementById(`p-container-${idx}`);
+                if (pCont) pCont.innerHTML = '';
+            });
+
+            // Letakkan token pemain di tapak terkini masing-masing
+            const order = localState.playersOrder || [];
+            const activePlayerId = order[localState.turnIndex];
+            
+            // Kemaskini Kedudukan Skor / Leaderboard
+            const leaderboard = document.getElementById('leaderboard');
+            leaderboard.innerHTML = '';
+
+            order.forEach((pId, idx) => {
+                const p = localState.players[pId];
+                if (!p) return;
+
+                // Letak token pin mini pada visual papan
+                const pCont = document.getElementById(`p-container-${p.position}`);
+                if (pCont) {
+                    const badge = document.createElement('span');
+                    badge.className = `w-3 h-3 rounded-full border border-white inline-block shadow-sm ${idx===0?'bg-red-500':idx===1?'bg-blue-500':idx===2?'bg-green-500':'bg-purple-500'}`;
+                    badge.title = p.name;
+                    pCont.appendChild(badge);
+                }
+
+                // Paparan kad status pemain di sebelah kanan
+                const card = document.createElement('div');
+                const isCurrentTurn = pId === activePlayerId;
+                card.className = `p-3 rounded-xl flex justify-between items-center transition-all ${isCurrentTurn ? 'bg-amber-400 text-slate-900 font-bold scale-105 shadow' : 'bg-slate-800 text-slate-300'}`;
+                card.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full ${idx===0?'bg-red-500':idx===1?'bg-blue-500':idx===2?'bg-green-500':'bg-purple-500'}"></span>
+                        <span class="text-sm truncate max-w-[100px]">${p.name} ${pId === myPlayerId ? '(Anda)' : ''}</span>
+                    </div>
+                    <span class="font-game text-sm">RM ${p.cash}</span>
+                `;
+                leaderboard.appendChild(card);
+            });
+
+            // Urus hak giliran menekan butang baling dadu
+            const isMyTurn = myPlayerId === activePlayerId;
+            document.getElementById('displayTurn').innerText = localState.players[activePlayerId]?.name || "Menunggu...";
+            document.getElementById('displayTurn').className = `font-game text-xl ${isMyTurn ? 'text-emerald-500' : 'text-blue-500'}`;
+            document.getElementById('rollBtn').disabled = !isMyTurn;
+            
+            document.getElementById('diceDisplay').innerText = localState.currentRoll || "-";
+            document.getElementById('gameLog').innerText = localState.log || "";
+        }
+
+        // === 6. LOGIK BALING DADU & PERGERAKAN ===
+        function rollDice() {
+            if (document.getElementById('rollBtn').disabled) return;
+
+            const roll = Math.floor(Math.random() * 6) + 1; // Dadu 1-6
+            const order = localState.playersOrder;
+            const myData = localState.players[myPlayerId];
+
+            let newPosition = (myData.position + roll) % boardTiles.length;
+            let cashBonus = 0;
+            let logMsg = `${myData.name} mendapat angka dadu ${roll}.`;
+
+            // Semak jika melangkaui atau mendarat di petak MULA (Gaji RM200)
+            if (newPosition < myData.position) {
+                cashBonus += 200;
+                logMsg += " Melintasi MULA (+RM200).";
+            }
+
+            const currentTile = boardTiles[newPosition];
+
+            // Kemaskini posisi pergerakan awal ke pangkalan Firebase
+            const roomRef = db.ref('rooms/' + roomId);
+            roomRef.child('currentRoll').set(roll);
+            roomRef.child('players/' + myPlayerId + '/position').set(newPosition);
+            if(cashBonus > 0) {
+                roomRef.child('players/' + myPlayerId + '/cash').set(myData.cash + cashBonus);
+            }
+
+            // Aksi interaktif mengikut jenis tapak mendarat
+            if (currentTile.type === "property") {
+                // Paparkan soalan kurikulum KSSR secara rawak
+                const randomQ = questionBank[Math.floor(Math.random() * questionBank.length)];
+                showQuestionModal(randomQ, newPosition, logMsg);
+            } else {
+                // Tapak bonus atau tapak rehat biasa
+                if (currentTile.type === "bonus") {
+                    const bonusVal = 150;
+                    roomRef.child('players/' + myPlayerId + '/cash').set(myData.cash + cashBonus + bonusVal);
+                    logMsg += ` Mendarat di Dana Ria! Dapat ganjaran bonus RM${bonusVal}.`;
+                } else {
+                    logMsg += ` Mendarat di ${currentTile.name}.`;
+                }
+                
+                // Tukar giliran kepada pemain seterusnya secara automatik
+                const nextTurnIndex = (localState.turnIndex + 1) % order.length;
+                roomRef.update({
+                    log: logMsg,
+                    turnIndex: nextTurnIndex
+                });
+            }
+        }
+
+        // === 7. KAD MODAL SOALAN AKADEMIK KSSR ===
+        function showQuestionModal(qObj, posIdx, currentLog) {
+            const modal = document.getElementById('questionModal');
+            document.getElementById('qSubject').innerText = qObj.subject;
+            document.getElementById('qText').innerText = qObj.q;
+            
+            const optionsDiv = document.getElementById('qOptions');
+            optionsDiv.innerHTML = '';
+
+            qObj.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left bg-slate-100 hover:bg-amber-100 p-2.5 rounded-xl text-xs font-semibold border border-slate-200 transition-colors cursor-pointer";
+                btn.innerText = `${String.fromCharCode(65 + idx)}. ${opt}`;
+                btn.onclick = () => {
+                    // Semak jawapan betul/salah
+                    let rewardOrPenalty = 0;
+                    let answerLog = "";
+                    const myData = localState.players[myPlayerId];
+
+                    if (idx === qObj.ans) {
+                        rewardOrPenalty = 150; // Betul: Tambah RM150
+                        answerLog = ` ${myData.name} jawab BETUL soalan ${qObj.subject} dan dapat ganjaran RM150!`;
+                    } else {
+                        rewardOrPenalty = -100; // Salah: Denda RM100
+                        answerLog = ` ${myData.name} jawab SALAH. Didenda RM100.`;
+                    }
+
+                    // Kemaskini akaun bank pemain di Firebase
+                    const roomRef = db.ref('rooms/' + roomId);
+                    const currentCash = myData.cash;
+                    roomRef.child('players/' + myPlayerId + '/cash').set(Math.max(0, currentCash + rewardOrPenalty));
+
+                    // Tukar giliran pemain
+                    const nextTurnIndex = (localState.turnIndex + 1) % localState.playersOrder.length;
+                    roomRef.update({
+                        log: currentLog + answerLog,
+                        turnIndex: nextTurnIndex
+                    });
+
+                    modal.classList.add('hidden');
+                };
+                optionsDiv.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
